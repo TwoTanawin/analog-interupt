@@ -1,34 +1,57 @@
 #include <Arduino.h>
 
-volatile int adcValue = 0;
-volatile bool adcReady = false;
+const int pwmPin = 9;  
+const int optoPin = 2;  
 
-ISR(ADC_vect) {
-  adcValue = ADC;      // Read ADC register
-  adcReady = true;     // Signal that value is ready
+volatile unsigned long lastRise = 0;
+volatile unsigned long highTime = 0;
+volatile unsigned long period = 0;
+volatile bool lastState = LOW;
+
+void pin2ISR() {
+  unsigned long now = micros();
+  bool state = digitalRead(optoPin);
+
+  if (state == HIGH && lastState == LOW) {
+    // Rising edge
+    period = now - lastRise;
+    lastRise = now;
+  } 
+  else if (state == LOW && lastState == HIGH) {
+    // Falling edge
+    highTime = now - lastRise;
+  }
+
+  lastState = state;
 }
 
 void setup() {
   Serial.begin(115200);
-  pinMode(13, OUTPUT);
+  Serial.println("System Start ...");
 
-  // Enable ADC interrupt
-  ADCSRA |= (1 << ADIE);    // Enable ADC interrupt
-  ADCSRA |= (1 << ADEN);    // Enable ADC
-  ADCSRA |= (1 << ADSC);    // Start first conversion
+  pinMode(pwmPin, OUTPUT);
+  analogWrite(pwmPin, 128); // ~50% duty at ~490 Hz
 
-  sei(); // Enable global interrupts
+  pinMode(optoPin, INPUT_PULLUP); // opto transistor output with pull-up
+
+  attachInterrupt(digitalPinToInterrupt(optoPin), pin2ISR, CHANGE);
 }
 
 void loop() {
-  digitalWrite(13, HIGH);
-  delay(5000);
-  digitalWrite(13, LOW);
-  delay(1000);
+  noInterrupts();
+  unsigned long p = period;
+  unsigned long h = highTime;
+  interrupts();
 
-  if (adcReady) {
-    adcReady = false;
-    Serial.println(adcValue);
-    ADCSRA |= (1 << ADSC); // Start next conversion
+  if (p > 0) {
+    float freq = 1000000.0 / p;        // Hz
+    float duty = (h / (float)p) * 100; // %
+    Serial.print("Frequency: ");
+    Serial.print(freq, 2);
+    Serial.print(" Hz, Duty Cycle: ");
+    Serial.print(duty, 1);
+    Serial.println(" %");
   }
+
+  delay(500);
 }
