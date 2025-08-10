@@ -8,6 +8,10 @@ volatile unsigned long highTime = 0;
 volatile unsigned long period = 0;
 volatile bool lastState = LOW;
 
+// Square wave parameters
+const unsigned long HIGH_US = 500; // High time in microseconds
+const unsigned long LOW_US  = 500; // Low time in microseconds
+
 void pin2ISR() {
   unsigned long now = micros();
   bool state = digitalRead(optoPin);
@@ -27,17 +31,22 @@ void pin2ISR() {
 
 void setup() {
   Serial.begin(115200);
-  Serial.println("System Start ...");
+  Serial.println("Frequency Duty"); // Labels for Serial Plotter
 
   pinMode(pwmPin, OUTPUT);
-  analogWrite(pwmPin, 128); // ~50% duty at ~490 Hz
-
   pinMode(optoPin, INPUT_PULLUP); // opto transistor output with pull-up
 
   attachInterrupt(digitalPinToInterrupt(optoPin), pin2ISR, CHANGE);
 }
 
 void loop() {
+  // Generate square wave on pin 9
+  digitalWrite(pwmPin, HIGH);
+  delayMicroseconds(HIGH_US);
+  digitalWrite(pwmPin, LOW);
+  delayMicroseconds(LOW_US);
+
+  // Read opto output
   noInterrupts();
   unsigned long p = period;
   unsigned long h = highTime;
@@ -46,12 +55,8 @@ void loop() {
   if (p > 0) {
     float freq = 1000000.0 / p;        // Hz
     float duty = (h / (float)p) * 100; // %
-    Serial.print("Frequency: ");
     Serial.print(freq, 2);
-    Serial.print(" Hz, Duty Cycle: ");
-    Serial.print(duty, 1);
-    Serial.println(" %");
+    Serial.print(" ");
+    Serial.println(duty, 1); // space-separated for plotting
   }
-
-  delay(500);
 }
